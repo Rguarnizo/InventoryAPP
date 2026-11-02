@@ -162,7 +162,7 @@ def delete_product(product_id: int, db: DbSession, _: CurrentUser):
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(409, "El producto tiene lotes registrados; desactívalo en lugar de eliminarlo")
+        raise HTTPException(409, "El producto tiene lotes o ventas registrados; desactívalo en lugar de eliminarlo")
     delete_upload(photo)
     delete_upload(thumb)
 

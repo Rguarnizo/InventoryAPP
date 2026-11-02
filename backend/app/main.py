@@ -2,7 +2,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
-from app.routers import auth, batches, dashboard, materials, mixtures, products, transfer
+from app.routers import auth, batches, dashboard, materials, mixtures, products, sales, transfer
 
 settings = get_settings()
 settings.upload_dir.mkdir(parents=True, exist_ok=True)
@@ -15,7 +15,7 @@ app = FastAPI(
 )
 
 api = APIRouter(prefix="/api")
-for module in (auth, dashboard, materials, mixtures, products, batches, transfer):
+for module in (auth, dashboard, materials, mixtures, products, batches, sales, transfer):
     api.include_router(module.router)
 
 

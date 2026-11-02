@@ -13,6 +13,8 @@ import { MixturesPage } from './pages/MixturesPage';
 import { BatchesPage } from './pages/BatchesPage';
 import { BatchPage } from './pages/BatchPage';
 import { BatchNewPage } from './pages/BatchNewPage';
+import { SalesPage } from './pages/SalesPage';
+import { SalePage } from './pages/SalePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 const subscribe = (cb: () => void) => {
@@ -44,6 +46,9 @@ export function App() {
         <Route path="lotes" element={<BatchesPage />} />
         <Route path="lotes/nuevo" element={<BatchNewPage />} />
         <Route path="lotes/:id" element={<BatchPage />} />
+        <Route path="ventas" element={<SalesPage />} />
+        <Route path="ventas/nueva" element={<SalePage />} />
+        <Route path="ventas/:id" element={<SalePage />} />
         <Route path="materia-prima" element={<MaterialsPage />} />
         <Route path="mezclas" element={<MixturesPage />} />
         <Route path="*" element={<NotFoundPage />} />

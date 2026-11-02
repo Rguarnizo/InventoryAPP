@@ -10,7 +10,6 @@ import {
   Loader,
   Modal,
   NumberInput,
-  SegmentedControl,
   Select,
   SimpleGrid,
   Stack,
@@ -24,7 +23,7 @@ import {
 import { Dropzone, IMAGE_MIME_TYPE } from '@mantine/dropzone';
 import { useDisclosure } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
-import { IconArrowLeft, IconPhoto, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconArrowLeft, IconCash, IconPhoto, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api/client';
@@ -199,6 +198,11 @@ export function ProductPage() {
             {!isNew && (
               <Button variant="default" component={Link} to={`/lotes/nuevo?product=${id}`} leftSection={<IconPlus size={16} />}>
                 Nuevo lote
+              </Button>
+            )}
+            {!isNew && (
+              <Button variant="default" component={Link} to={`/ventas/nueva?product=${id}`} leftSection={<IconCash size={16} />}>
+                Vender
               </Button>
             )}
             <Button onClick={() => save.mutate()} loading={save.isPending}>
@@ -464,17 +468,16 @@ export function ProductPage() {
 
 function AdjustStock({ productId, onDone }: { productId: number; onDone: () => void }) {
   const [opened, { open, close }] = useDisclosure();
-  const [type, setType] = useState<'venta' | 'ajuste'>('venta');
   const [quantity, setQuantity] = useState<number>(1);
   const [note, setNote] = useState('');
   const queryClient = useQueryClient();
 
   const submit = useMutation({
-    mutationFn: () => api.post(`/products/${productId}/adjust`, { type, quantity, note: note || null }),
+    mutationFn: () => api.post(`/products/${productId}/adjust`, { type: 'ajuste', quantity, note: note || null }),
     onSuccess: () => {
       onDone();
       queryClient.invalidateQueries({ queryKey: ['products', productId] });
-      notifyOk(type === 'venta' ? 'Venta registrada' : 'Ajuste registrado');
+      notifyOk('Ajuste registrado');
       close();
       setNote('');
     },
@@ -484,20 +487,25 @@ function AdjustStock({ productId, onDone }: { productId: number; onDone: () => v
   return (
     <>
       <Button size="xs" variant="light" onClick={open}>
-        Registrar venta / ajuste
+        Ajustar stock
       </Button>
-      <Modal opened={opened} onClose={close} title="Movimiento de producto terminado">
+      <Modal opened={opened} onClose={close} title="Ajuste de producto terminado">
         <Stack>
-          <SegmentedControl
-            value={type}
-            onChange={(v) => setType(v as 'venta' | 'ajuste')}
-            data={[
-              { value: 'venta', label: 'Venta (resta)' },
-              { value: 'ajuste', label: 'Ajuste (+/−)' },
-            ]}
+          <Text size="sm" c="dimmed">
+            Para registrar una venta con su precio y ganancia usa{' '}
+            <Anchor component={Link} to={`/ventas/nueva?product=${productId}`} size="sm">
+              Vender
+            </Anchor>
+            .
+          </Text>
+          <NumberInput
+            label="Unidades"
+            description="Positivo suma, negativo resta (roturas, regalos, conteo…)"
+            value={quantity}
+            onChange={(v) => setQuantity(Number(v) || 0)}
+            allowDecimal={false}
           />
-          <NumberInput label="Unidades" value={quantity} onChange={(v) => setQuantity(Number(v) || 0)} allowDecimal={false} />
-          <TextInput label="Nota" value={note} onChange={(e) => setNote(e.currentTarget.value)} placeholder="Cliente, feria, motivo…" />
+          <TextInput label="Nota" value={note} onChange={(e) => setNote(e.currentTarget.value)} placeholder="Motivo…" />
           <Button onClick={() => submit.mutate()} loading={submit.isPending} disabled={!quantity}>
             Guardar
           </Button>

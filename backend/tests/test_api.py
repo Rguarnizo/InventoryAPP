@@ -253,3 +253,119 @@ def test_dashboard(seeded):
     data = seeded.get("/api/dashboard").json()
     assert data["products"] == 58 and data["currency"] == "COP"
     assert data["molds_investment"] > 0
+
+
+def set_stock(client, product, stock):
+    res = client.post(f"/api/products/{product['id']}/adjust", json={"type": "ajuste", "quantity": stock - product["stock"]})
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def test_sale_lifecycle(seeded):
+    luna = set_stock(seeded, product_by_name(seeded, "Luna"), 5)
+    manos = set_stock(seeded, product_by_name(seeded, "Manos"), 2)
+
+    # Sin stock suficiente → 409 con el detalle, a menos que se fuerce
+    res = seeded.post("/api/sales", json={"items": [{"product_id": manos["id"], "quantity": 3}]})
+    assert res.status_code == 409
+    assert res.json()["detail"]["shortages"][0]["available"] == 2
+
+    defaults = seeded.get(f"/api/sales/defaults/{luna['id']}").json()
+    assert defaults["cost_source"] == "receta"
+    assert defaults["unit_cost"] == pytest.approx(luna["estimated_cost"])
+
+    res = seeded.post("/api/sales", json={
+        "sale_date": "2026-10-15", "customer": "Ana", "channel": "Feria", "discount": 1000,
+        "items": [{"product_id": luna["id"], "quantity": 2, "unit_price": 10000},
+                  {"product_id": manos["id"], "quantity": 1, "unit_price": 5000, "unit_cost": 1500}],
+    })
+    assert res.status_code == 201, res.text
+    sale = res.json()
+    assert sale["code"] == "V-2026-0001"
+    assert sale["subtotal"] == 25000 and sale["total"] == 24000
+    assert sale["total_cost"] == pytest.approx(2 * luna["estimated_cost"] + 1500)
+    assert sale["profit"] == pytest.approx(24000 - sale["total_cost"])
+    # El descuento se reparte proporcional al subtotal
+    assert sale["items"][0]["revenue"] == pytest.approx(20000 - 800)
+    assert seeded.get(f"/api/products/{luna['id']}").json()["stock"] == 3
+    assert seeded.get(f"/api/products/{manos['id']}").json()["stock"] == 1
+    moves = seeded.get(f"/api/products/{luna['id']}/movements").json()
+    assert moves[0]["type"] == "venta" and moves[0]["quantity"] == -2 and moves[0]["sale_id"] == sale["id"]
+
+    # Editar devuelve lo anterior y descuenta lo nuevo; el precio por defecto es el de referencia
+    res = seeded.put(f"/api/sales/{sale['id']}", json={
+        "sale_date": "2026-10-15", "channel": "Feria",
+        "items": [{"product_id": luna["id"], "quantity": 5}],
+    })
+    assert res.status_code == 200, res.text
+    assert res.json()["items"][0]["unit_price"] == (luna["sale_price"] or luna["min_price"])
+    assert seeded.get(f"/api/products/{luna['id']}").json()["stock"] == 0
+    assert seeded.get(f"/api/products/{manos['id']}").json()["stock"] == 2
+
+    # Una edición rechazada no toca el stock
+    res = seeded.put(f"/api/sales/{sale['id']}", json={"items": [{"product_id": luna["id"], "quantity": 6}]})
+    assert res.status_code == 409
+    assert seeded.get(f"/api/products/{luna['id']}").json()["stock"] == 0
+
+    # El descuento no puede superar el subtotal
+    res = seeded.put(f"/api/sales/{sale['id']}", json={"discount": 10**9, "items": [{"product_id": luna["id"], "quantity": 1}]})
+    assert res.status_code == 400
+    assert seeded.get(f"/api/products/{luna['id']}").json()["stock"] == 0
+
+    # Un producto con ventas no se puede eliminar
+    assert seeded.delete(f"/api/products/{luna['id']}").status_code == 409
+
+    assert seeded.delete(f"/api/sales/{sale['id']}").status_code == 204
+    assert seeded.get(f"/api/products/{luna['id']}").json()["stock"] == 5
+    assert seeded.get("/api/sales").json()["total"] == 0
+
+
+def test_sale_cost_from_finished_batch(seeded):
+    luna = product_by_name(seeded, "Luna")
+    for name, amount in (("Cemento Blanco", 25000), ("Marmolina", 45000), ("Arena Silica", 40000)):
+        buy(seeded, name, amount)
+    batch = seeded.post("/api/batches", json={"items": [{"product_id": luna["id"], "planned_quantity": 10}]}).json()
+    res = seeded.post(f"/api/batches/{batch['id']}/status", json={
+        "status": "terminado", "results": [{"item_id": batch["items"][0]["id"], "produced_quantity": 10, "defective_quantity": 2}],
+    })
+    assert res.status_code == 200, res.text
+    real_cost = res.json()["items"][0]["unit_cost"]
+    defaults = seeded.get(f"/api/sales/defaults/{luna['id']}").json()
+    assert defaults["cost_source"] == "lote" and defaults["unit_cost"] == pytest.approx(real_cost)
+    assert defaults["stock"] == 8
+    sale = seeded.post("/api/sales", json={"items": [{"product_id": luna["id"], "quantity": 3, "unit_price": 9000}]}).json()
+    assert sale["items"][0]["unit_cost"] == pytest.approx(real_cost)
+
+
+def test_sales_summary_and_export(seeded):
+    luna = set_stock(seeded, product_by_name(seeded, "Luna"), 10)
+    manos = set_stock(seeded, product_by_name(seeded, "Manos"), 10)
+    for day, channel, items in (
+        ("2026-09-03", "Instagram", [(luna, 1, 10000)]),
+        ("2026-10-01", "Feria", [(luna, 2, 10000), (manos, 1, 6000)]),
+        ("2026-10-20", None, [(manos, 3, 6000)]),
+    ):
+        res = seeded.post("/api/sales", json={"sale_date": day, "channel": channel, "items": [
+            {"product_id": p["id"], "quantity": q, "unit_price": price, "unit_cost": 1000} for p, q, price in items]})
+        assert res.status_code == 201, res.text
+
+    summary = seeded.get("/api/sales/summary").json()
+    assert summary["totals"] == pytest.approx({"sales": 3, "units": 7, "revenue": 54000, "cost": 7000,
+                                               "profit": 47000, "discount": 0, "margin": 47000 / 54000})
+    assert [p["period"] for p in summary["periods"]] == ["2026-09", "2026-10"]
+    assert summary["periods"][1]["revenue"] == 44000
+    by_product = [(p["product"]["name"], p["units"], p["sales"], p["revenue"]) for p in summary["products"]]
+    assert by_product == [("Luna", 3, 2, 30000), ("Manos", 4, 2, 24000)]
+    assert {c["channel"] for c in summary["channels"]} == {"Instagram", "Feria", None}
+
+    october = seeded.get("/api/sales/summary", params={"date_from": "2026-10-01", "date_to": "2026-10-31", "group": "day"}).json()
+    assert october["totals"]["sales"] == 2 and [p["period"] for p in october["periods"]] == ["2026-10-01", "2026-10-20"]
+    assert seeded.get("/api/sales/summary", params={"channel": "Feria"}).json()["totals"]["revenue"] == 26000
+
+    listing = seeded.get("/api/sales", params={"sort": "profit", "order": "desc"}).json()
+    assert [s["total"] for s in listing["items"]] == [26000, 18000, 10000]
+    assert seeded.get("/api/sales", params={"q": "manos"}).json()["total"] == 2
+    assert seeded.get("/api/sales/channels").json() == ["Feria", "Instagram"]
+
+    csv_text = seeded.get("/api/export/sales").text
+    assert csv_text.count("\n") == 5 and "Feria" in csv_text

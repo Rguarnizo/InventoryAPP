@@ -16,6 +16,7 @@ def paginate(
     order: str,
     sql_columns: dict[str, Any],
     computed: dict[str, Callable[[Any], Any]] | None = None,
+    tiebreaker: Any = None,
 ) -> dict:
     """Pagina y ordena. Las columnas SQL se ordenan en la BD; las calculadas en memoria."""
     computed = computed or {}
@@ -41,5 +42,7 @@ def paginate(
     if sort:
         col = sql_columns[sort]
         stmt = stmt.order_by(col.desc().nulls_last() if descending else col.asc().nulls_last())
+        if tiebreaker is not None:
+            stmt = stmt.order_by(tiebreaker.desc() if descending else tiebreaker.asc())
     items = list(db.scalars(stmt.offset((page - 1) * size).limit(size)).unique())
     return {"items": items, "total": total, "page": page, "size": size}

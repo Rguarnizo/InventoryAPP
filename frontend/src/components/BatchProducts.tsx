@@ -1,10 +1,12 @@
 import { Avatar, Group, Text, Tooltip } from '@mantine/core';
-import type { BatchItem } from '../api/types';
+import type { ProductRef } from '../api/types';
 import { ProductThumb } from './ProductThumb';
 
-/** Resumen compacto de los productos de un lote: miniaturas y "Luna ×10, Manos ×5". */
-export function BatchProducts({ items, max = 3 }: { items: BatchItem[]; max?: number }) {
-  const label = items.map((i) => `${i.product.name} ×${i.planned_quantity}`).join(', ');
+type Line = { id: number; product: ProductRef } & ({ planned_quantity: number } | { quantity: number });
+
+/** Resumen compacto de los productos de un lote o venta: miniaturas y "Luna ×10, Manos ×5". */
+export function BatchProducts({ items, max = 3 }: { items: Line[]; max?: number }) {
+  const label = items.map((i) => `${i.product.name} ×${'quantity' in i ? i.quantity : i.planned_quantity}`).join(', ');
   return (
     <Tooltip label={label} disabled={items.length <= 1} multiline maw={320}>
       <Group gap="xs" wrap="nowrap">

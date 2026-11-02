@@ -90,6 +90,7 @@ class MovementOut(ORM):
     quantity: float
     note: str | None
     batch_id: int | None
+    sale_id: int | None
     material_id: int | None
     product_id: int | None
     created_at: datetime
@@ -330,6 +331,96 @@ class BatchDetail(BatchOut):
     materials: list[BatchMaterialOut]
 
 
+# --- Sales ---
+class SaleItemIn(BaseModel):
+    product_id: int
+    quantity: int = Field(gt=0)
+    unit_price: float | None = Field(default=None, ge=0, description="Si se omite, se usa el precio de venta o el mínimo")
+    unit_cost: float | None = Field(default=None, ge=0, description="Si se omite, se usa el costo del último lote o la receta")
+
+
+class SaleIn(BaseModel):
+    code: str | None = Field(default=None, max_length=32)
+    sale_date: date | None = None
+    customer: str | None = Field(default=None, max_length=160)
+    channel: str | None = Field(default=None, max_length=80)
+    discount: float = Field(default=0, ge=0)
+    notes: str | None = None
+    items: list[SaleItemIn] = Field(min_length=1)
+    force: bool = Field(default=False, description="Permite vender sin stock (queda negativo)")
+
+
+class SaleItemOut(ORM):
+    id: int
+    product: ProductRef
+    quantity: int
+    unit_price: float
+    unit_cost: float
+    subtotal: float
+    revenue: float
+    total_cost: float
+    profit: float
+
+
+class SaleOut(ORM):
+    id: int
+    code: str
+    sale_date: date
+    customer: str | None
+    channel: str | None
+    discount: float
+    notes: str | None
+    items: list[SaleItemOut]
+    units: int
+    subtotal: float
+    total: float
+    total_cost: float
+    profit: float
+    margin: float | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProductSaleDefaults(BaseModel):
+    product_id: int
+    unit_price: float | None
+    unit_cost: float
+    cost_source: str = Field(description="'lote' (último lote terminado) o 'receta'")
+    stock: int
+
+
+class SalesTotals(BaseModel):
+    sales: int = 0
+    units: int = 0
+    revenue: float = 0
+    cost: float = 0
+    profit: float = 0
+    discount: float = 0
+    margin: float | None = None
+
+
+class SalesPeriod(SalesTotals):
+    period: str = Field(description="AAAA-MM-DD, AAAA-MM o AAAA según la agrupación")
+
+
+class SalesByProduct(SalesTotals):
+    product: ProductRef
+
+
+class SalesByChannel(SalesTotals):
+    channel: str | None
+
+
+class SalesSummary(BaseModel):
+    date_from: date | None
+    date_to: date | None
+    group: str
+    totals: SalesTotals
+    periods: list[SalesPeriod]
+    products: list[SalesByProduct]
+    channels: list[SalesByChannel]
+
+
 # --- Dashboard ---
 class Dashboard(BaseModel):
     currency: str
@@ -344,3 +435,4 @@ class Dashboard(BaseModel):
     batches_by_status: dict[str, int]
     recent_batches: list[BatchOut]
     molds_investment: float
+    sales_month: SalesTotals

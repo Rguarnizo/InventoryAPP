@@ -36,7 +36,22 @@ export function DashboardPage() {
   return (
     <>
       <PageHeader title="Resumen" />
-      <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} mb="lg">
+      <SimpleGrid cols={{ base: 1, xs: 2, md: 3, lg: 5 }} mb="lg">
+        <Card withBorder padding="md" component={Link} to="/ventas" style={{ textDecoration: 'none', color: 'inherit' }}>
+          <Text size="xs" c="dimmed" tt="uppercase" fw={600}>
+            Ventas del mes
+          </Text>
+          <Text size="xl" fw={700} mt={4}>
+            {money(data.sales_month.revenue)}
+          </Text>
+          <Text size="xs" c="dimmed">
+            Ganancia{' '}
+            <Text span size="xs" fw={600} c={data.sales_month.profit < 0 ? 'red' : 'teal'}>
+              {money(data.sales_month.profit)}
+            </Text>{' '}
+            · {data.sales_month.units} u
+          </Text>
+        </Card>
         <Stat label="Productos activos" value={num(data.products)} hint={`${data.products_in_stock} con stock`} />
         <Stat label="Unidades terminadas" value={num(data.finished_units)} hint={`Valor de venta ${money(data.stock_value_at_sale)}`} />
         <Stat label="Materia prima en bodega" value={money(data.materials_value)} hint={`${data.materials} materiales`} />

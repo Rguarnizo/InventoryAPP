@@ -46,6 +46,7 @@ export interface Movement {
   quantity: number;
   note: string | null;
   batch_id: number | null;
+  sale_id: number | null;
   material_id: number | null;
   product_id: number | null;
   created_at: string;
@@ -208,6 +209,85 @@ export interface Dashboard {
   batches_by_status: Partial<Record<BatchStatus, number>>;
   recent_batches: Batch[];
   molds_investment: number;
+  sales_month: SalesTotals;
+}
+
+export interface SaleItem {
+  id: number;
+  product: ProductRef;
+  quantity: number;
+  unit_price: number;
+  unit_cost: number;
+  subtotal: number;
+  /** Subtotal menos su parte del descuento */
+  revenue: number;
+  total_cost: number;
+  profit: number;
+}
+
+export interface Sale {
+  id: number;
+  code: string;
+  sale_date: string;
+  customer: string | null;
+  channel: string | null;
+  discount: number;
+  notes: string | null;
+  items: SaleItem[];
+  units: number;
+  subtotal: number;
+  total: number;
+  total_cost: number;
+  profit: number;
+  margin: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SaleItemInput {
+  product_id: number;
+  quantity: number;
+  unit_price: number | null;
+  unit_cost: number | null;
+}
+
+export interface SaleInput {
+  code: string | null;
+  sale_date: string | null;
+  customer: string | null;
+  channel: string | null;
+  discount: number;
+  notes: string | null;
+  items: SaleItemInput[];
+  force?: boolean;
+}
+
+export interface ProductSaleDefaults {
+  product_id: number;
+  unit_price: number | null;
+  unit_cost: number;
+  cost_source: 'lote' | 'receta';
+  stock: number;
+}
+
+export interface SalesTotals {
+  sales: number;
+  units: number;
+  revenue: number;
+  cost: number;
+  profit: number;
+  discount: number;
+  margin: number | null;
+}
+
+export interface SalesSummary {
+  date_from: string | null;
+  date_to: string | null;
+  group: 'day' | 'month' | 'year';
+  totals: SalesTotals;
+  periods: (SalesTotals & { period: string })[];
+  products: (SalesTotals & { product: ProductRef })[];
+  channels: (SalesTotals & { channel: string | null })[];
 }
 
 export interface ImportResult {

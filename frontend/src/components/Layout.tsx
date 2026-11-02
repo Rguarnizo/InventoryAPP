@@ -2,6 +2,7 @@ import { AppShell, Burger, Group, NavLink, Text, ActionIcon, Tooltip, useMantine
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconBox,
+  IconCash,
   IconFlask,
   IconLayoutDashboard,
   IconLogout,
@@ -18,6 +19,7 @@ const LINKS = [
   { to: '/', label: 'Resumen', icon: IconLayoutDashboard, end: true },
   { to: '/productos', label: 'Productos', icon: IconBox },
   { to: '/lotes', label: 'Lotes de producción', icon: IconStack2 },
+  { to: '/ventas', label: 'Ventas', icon: IconCash },
   { to: '/materia-prima', label: 'Materia prima', icon: IconPackages },
   { to: '/mezclas', label: 'Mezclas', icon: IconFlask },
 ];

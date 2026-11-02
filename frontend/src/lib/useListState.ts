@@ -39,6 +39,7 @@ export function useListState(defaults: { sort: string; order: 'asc' | 'desc'; si
     query,
     filter,
     setFilter: (key: string, value: string | null) => update({ [key]: value }),
+    setFilters: (changes: Record<string, string | null>) => update(changes),
     setPage: (p: number) => update({ page: p }, false),
     setSize: (s: number) => update({ size: s }),
     setSort: (s: string, o: 'asc' | 'desc') => update({ sort: s, order: o }),

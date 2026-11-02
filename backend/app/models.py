@@ -362,6 +362,92 @@ class BatchMaterial(Base):
     material: Mapped[Material] = relationship(lazy="joined")
 
 
+class Sale(Base, TimestampMixin):
+    __tablename__ = "sales"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(32), unique=True)
+    sale_date: Mapped[date] = mapped_column(Date, server_default=func.current_date(), index=True)
+    customer: Mapped[str | None] = mapped_column(String(160))
+    channel: Mapped[str | None] = mapped_column(String(80))
+    discount: Mapped[float] = mapped_column(Float, default=0)
+    notes: Mapped[str | None] = mapped_column(Text)
+
+    items: Mapped[list["SaleItem"]] = relationship(
+        back_populates="sale", cascade="all, delete-orphan", lazy="selectin",
+        order_by="SaleItem.id",
+    )
+
+    __table_args__ = (CheckConstraint("discount >= 0", name="ck_sale_discount"),)
+
+    @property
+    def units(self) -> int:
+        return sum(i.quantity for i in self.items)
+
+    @property
+    def subtotal(self) -> float:
+        return sum(i.subtotal for i in self.items)
+
+    @property
+    def total(self) -> float:
+        return self.subtotal - (self.discount or 0)
+
+    @property
+    def total_cost(self) -> float:
+        return sum(i.total_cost for i in self.items)
+
+    @property
+    def profit(self) -> float:
+        return self.total - self.total_cost
+
+    @property
+    def margin(self) -> float | None:
+        return self.profit / self.total if self.total else None
+
+    def discount_share(self, item: "SaleItem") -> float:
+        """Parte del descuento que corresponde a un ítem, proporcional a su subtotal."""
+        subtotal = self.subtotal
+        return (self.discount or 0) * item.subtotal / subtotal if subtotal else 0.0
+
+
+class SaleItem(Base):
+    """Un producto vendido: unidades, precio cobrado y costo unitario congelado al vender."""
+
+    __tablename__ = "sale_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id", ondelete="CASCADE"))
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"))
+    quantity: Mapped[int] = mapped_column(Integer)
+    unit_price: Mapped[float] = mapped_column(Float)
+    unit_cost: Mapped[float] = mapped_column(Float, default=0)
+
+    sale: Mapped[Sale] = relationship(back_populates="items")
+    product: Mapped[Product] = relationship(lazy="joined")
+
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="ck_sale_item_quantity"),
+        CheckConstraint("unit_price >= 0", name="ck_sale_item_price"),
+    )
+
+    @property
+    def subtotal(self) -> float:
+        return self.quantity * self.unit_price
+
+    @property
+    def revenue(self) -> float:
+        """Ingreso neto del ítem (subtotal menos su parte del descuento)."""
+        return self.subtotal - self.sale.discount_share(self)
+
+    @property
+    def total_cost(self) -> float:
+        return self.quantity * self.unit_cost
+
+    @property
+    def profit(self) -> float:
+        return self.revenue - self.total_cost
+
+
 class StockMovement(Base):
     __tablename__ = "stock_movements"
 
@@ -369,6 +455,7 @@ class StockMovement(Base):
     material_id: Mapped[int | None] = mapped_column(ForeignKey("materials.id", ondelete="CASCADE"))
     product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
     batch_id: Mapped[int | None] = mapped_column(ForeignKey("batches.id", ondelete="SET NULL"))
+    sale_id: Mapped[int | None] = mapped_column(ForeignKey("sales.id", ondelete="SET NULL"))
     type: Mapped[MovementType] = mapped_column(_enum(MovementType, "movement_type"))
     quantity: Mapped[float] = mapped_column(Float)
     note: Mapped[str | None] = mapped_column(String(255))

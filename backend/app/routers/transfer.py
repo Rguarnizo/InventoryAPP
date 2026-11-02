@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.deps import CurrentUser, DbSession
-from app.models import Batch, Material, MovementType, Product, ProductType, StockMovement, Unit
+from app.models import Batch, Material, MovementType, Product, ProductType, Sale, StockMovement, Unit
 
 router = APIRouter(tags=["import/export"])
 
@@ -101,6 +101,20 @@ def export_batches(db: DbSession, _: CurrentUser):
              round(b.total_cost, 2), b.notes or ""]
             for b in batches for i in b.items)
     return _csv_response("lotes.csv", header, rows)
+
+
+@router.get("/export/sales")
+def export_sales(db: DbSession, _: CurrentUser):
+    """Una fila por producto vendido; el ingreso ya descuenta su parte del descuento."""
+    sales = db.scalars(select(Sale).order_by(Sale.sale_date, Sale.id)).all()
+    header = ["code", "sale_date", "customer", "channel", "product_code", "product", "quantity",
+              "unit_price", "unit_cost", "subtotal", "discount", "revenue", "cost", "profit", "notes"]
+    rows = ([s.code, s.sale_date.isoformat(), s.customer or "", s.channel or "", i.product.code, i.product.name,
+             i.quantity, round(i.unit_price, 2), round(i.unit_cost, 2), round(i.subtotal, 2),
+             round(s.discount_share(i), 2), round(i.revenue, 2), round(i.total_cost, 2), round(i.profit, 2),
+             s.notes or ""]
+            for s in sales for i in s.items)
+    return _csv_response("ventas.csv", header, rows)
 
 
 def _import_rows(db, file: UploadFile, apply_row) -> ImportResult:
