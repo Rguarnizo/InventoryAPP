@@ -114,6 +114,21 @@ export function ProductPage() {
 
   const set = <K extends keyof ProductFields>(key: K, value: ProductFields[K]) => setForm((f) => ({ ...f, [key]: value }));
 
+  // Producto nuevo: sugerir el siguiente consecutivo del tipo escogido
+  const nextCode = useQuery({
+    queryKey: ['products', 'next-code', form.type],
+    queryFn: () => api.get<string>('/products/next-code', { type: form.type }),
+    enabled: isNew,
+    staleTime: 0,
+  });
+  const [suggestedCode, setSuggestedCode] = useState('');
+  useEffect(() => {
+    if (!isNew || !nextCode.data) return;
+    // Solo reemplaza el código si está vacío o sigue siendo la sugerencia anterior (no pisa lo que escribió el usuario)
+    setForm((f) => (f.code === '' || f.code === suggestedCode ? { ...f, code: nextCode.data } : f));
+    setSuggestedCode(nextCode.data);
+  }, [isNew, nextCode.data]);
+
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['products'] });
     queryClient.invalidateQueries({ queryKey: ['dashboard'] });

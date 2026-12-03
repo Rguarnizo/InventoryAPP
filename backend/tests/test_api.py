@@ -369,3 +369,17 @@ def test_sales_summary_and_export(seeded):
 
     csv_text = seeded.get("/api/export/sales").text
     assert csv_text.count("\n") == 5 and "Feria" in csv_text
+
+
+def test_next_product_code(seeded):
+    def next_code(type_):
+        res = seeded.get("/api/products/next-code", params={"type": type_})
+        assert res.status_code == 200, res.text
+        return res.json()
+
+    assert next_code("concreto") == "C29"
+    assert next_code("vela") == "V32"
+    assert next_code("concreto_con_vela") == "CV01"
+    assert next_code("otro") == "O01"
+    assert seeded.post("/api/products", json={"code": "C29", "name": "Nueva", "type": "concreto"}).status_code == 201
+    assert next_code("concreto") == "C30"

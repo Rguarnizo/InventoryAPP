@@ -1,3 +1,5 @@
+import re
+from collections import Counter
 from typing import Literal
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
@@ -121,6 +123,30 @@ def list_products(
 def list_categories(db: DbSession, _: CurrentUser):
     stmt = select(distinct(Product.category)).where(Product.category.is_not(None)).order_by(Product.category)
     return db.scalars(stmt).all()
+
+
+# Prefijo por defecto cuando aún no hay productos de ese tipo
+DEFAULT_PREFIX = {
+    ProductType.concreto: "C",
+    ProductType.vela: "V",
+    ProductType.concreto_con_vela: "CV",
+    ProductType.otro: "O",
+}
+CODE_RE = re.compile(r"^([A-Za-z]+)(\d+)$")
+
+
+@router.get("/next-code", response_model=str)
+def next_code(type: ProductType, db: DbSession, _: CurrentUser):
+    """Siguiente consecutivo de código para un tipo de producto (p. ej. C28 → C29)."""
+    codes = db.scalars(select(Product.code).where(Product.type == type)).all()
+    prefixes = Counter(m.group(1).upper() for c in codes if (m := CODE_RE.match(c)))
+    prefix = prefixes.most_common(1)[0][0] if prefixes else DEFAULT_PREFIX[type]
+    # Se revisan todos los productos con el prefijo (de cualquier tipo) para no chocar con un código existente
+    numbers = [m.group(2) for c in db.scalars(select(Product.code)).all()
+               if (m := CODE_RE.match(c)) and m.group(1).upper() == prefix]
+    width = max([2, *(len(n) for n in numbers)])
+    last = max((int(n) for n in numbers), default=0)
+    return f"{prefix}{last + 1:0{width}d}"
 
 
 @router.post("", response_model=ProductDetail, status_code=201)
